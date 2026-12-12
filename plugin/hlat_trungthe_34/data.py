@@ -13,6 +13,7 @@ def find_sample():
 
 
 def load_sample(directory):
+    """Nạp bộ ví dụ để tái tạo demo/kiểm thử; giao diện chính dùng lớp QGIS tùy chọn."""
     directory = Path(directory)
     gpkg = directory if directory.suffix.lower() == ".gpkg" else directory / "dau_vao.gpkg"
     names = [("lines", "duong_day", "DuongDayTrungThe_Noi.shp", "Đường dây trung thế nổi"),
@@ -40,7 +41,7 @@ def load_sample(directory):
     layers["zones"].setRenderer(QgsSingleSymbolRenderer(QgsFillSymbol.createSimple(
         {"color": "237,243,237,255", "outline_color": "74,119,109,255", "outline_width": "0.45"})))
     project = QgsProject.instance()
-    group = project.layerTreeRoot().addGroup("Đầu vào • dữ liệu thực hành QGIS 2026")
+    group = project.layerTreeRoot().addGroup("Dữ liệu đầu vào")
     for key in ("lines", "houses", "zones"):
         project.addMapLayer(layers[key], False)
         group.addLayer(layers[key])

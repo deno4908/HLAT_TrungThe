@@ -15,7 +15,7 @@ class HlatPlugin:
     def initGui(self):
         self.provider = HlatProvider()
         QgsApplication.processingRegistry().addProvider(self.provider)
-        self.action = QAction(QIcon(str(Path(__file__).parent / "icon.svg")), "Giám sát HLAT trung thế · Chủ đề 34", self.iface.mainWindow())
+        self.action = QAction(QIcon(str(Path(__file__).parent / "icon.svg")), "Giám sát HLAT trung thế", self.iface.mainWindow())
         self.action.triggered.connect(self.run)
         self.iface.addPluginToMenu("&HLAT Trung thế", self.action)
         self.iface.addToolBarIcon(self.action)

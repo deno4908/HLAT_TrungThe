@@ -8,7 +8,7 @@
   const baseDistances=D.parameters.distances_m, baseArgs={distances:baseDistances,zone:'',voltage:''};
   const baseline={args:baseArgs,houses:D.layers.nha_vi_pham,pieces:D.layers.phan_vi_pham,corridor:D.layers.hanh_lang,
     lines:D.layers.duong_day,zones:D.layers.thong_ke_vung,stats:D.layers.thong_ke_vung.features.map(f=>f.properties),count:D.metrics.violation_houses,area:D.metrics.violation_area_m2};
-  let state={A:baseline,B:null,active:'A',selected:null,page:0,query:'',busy:false,mask:null,sourceResults:null},worker,ready,serial=0,epoch=0,detailEpoch=0,searchEpoch=0;
+  let state={A:baseline,B:null,active:'A',selected:null,page:0,query:'',busy:false,sourceResults:null},worker,ready,serial=0,epoch=0,detailEpoch=0,searchEpoch=0;
   const pending=new Map();
   const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
   const map=L.map('map',{preferCanvas:true,maxZoom:20,zoomControl:false});L.control.zoom({position:'topright'}).addTo(map);
@@ -19,15 +19,15 @@
     zones:L.geoJSON(null,{pane:'regions',style:{color:'#617985',weight:1.4,fillOpacity:0},onEachFeature:(f,l)=>l.bindTooltip(String(f.properties.vung_ql||''),{sticky:true})}),
     corridor:L.geoJSON(null,{pane:'corridor',interactive:false,style:{color:'#dca740',weight:.5,fillColor:'#efbd4f',fillOpacity:.4}}),
     lines:L.geoJSON(null,{pane:'powerlines',style:{color:'#286b9a',weight:1.7,opacity:.8},onEachFeature:(f,l)=>{l.options.bubblingMouseEvents=false;const p=f.properties,box=node('div');box.append(node('b',p.capDienAp||'Đường dây'),node('div',p.soHieu||p.ten||'FID '+p.fid));l.bindPopup(box);}}),
-    houses:L.geoJSON(null,{pane:'houses',bubblingMouseEvents:false,style:{color:'#ac4439',weight:1,fillColor:'#d7796c',fillOpacity:.6},onEachFeature:(f,l)=>{l.options.bubblingMouseEvents=false;l.on('click',()=>{if(!state.drawing)selectHouse(f,state.active,true);});}}),
+    houses:L.geoJSON(null,{pane:'houses',bubblingMouseEvents:false,style:{color:'#ac4439',weight:1,fillColor:'#d7796c',fillOpacity:.6},onEachFeature:(f,l)=>{l.options.bubblingMouseEvents=false;l.on('click',()=>{selectHouse(f,state.active,true);});}}),
     pieces:L.geoJSON(null,{pane:'pieces',interactive:false,style:{color:'#c63322',weight:.5,fillColor:'#d33826',fillOpacity:.8}}),
-    difference:L.geoJSON(null,{pane:'difference',style:f=>({color:f.properties.change==='added'?'#137946':'#8053a1',weight:2,fillColor:f.properties.change==='added'?'#34a56d':'#a379be',fillOpacity:.65}),onEachFeature:(f,l)=>l.on('click',()=>{if(!state.drawing)selectHouse(f,f.properties.change==='added'?'B':'A',true);})}),
+    difference:L.geoJSON(null,{pane:'difference',style:f=>({color:f.properties.change==='added'?'#137946':'#8053a1',weight:2,fillColor:f.properties.change==='added'?'#34a56d':'#a379be',fillOpacity:.65}),onEachFeature:(f,l)=>l.on('click',()=>{selectHouse(f,f.properties.change==='added'?'B':'A',true);})}),
   };
   const highlight=L.geoJSON(null,{pane:'highlight',interactive:false,style:{color:'#00b9d0',weight:4,fillOpacity:0}}).addTo(map);
   for(const layer of Object.values(layers))layer.addTo(map);
   L.control.layers({'OpenStreetMap':osm,'Nền trắng':blank},{'Vùng quản lý':layers.zones,'Đường dây trung thế':layers.lines,'Hành lang an toàn':layers.corridor,'Nhà vi phạm':layers.houses,'Phần nhà trong HLAT':layers.pieces,'Nhà tăng / giảm':layers.difference},{position:'topright'}).addTo(map);
   L.control.scale({imperial:false}).addTo(map);
-  const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const el=L.DomUtil.create('div','map-legend');for(const [color,text] of [['#d7796c','Nhà vi phạm'],['#d33826','Phần nhà trong HLAT'],['#efbd4f','Hành lang an toàn'],['#286b9a','Đường dây trung thế'],['#34a56d','Nhà tăng thêm (B)'],['#a379be','Nhà không còn (B)']]){const r=node('div'),i=node('i');i.style.background=color;r.append(i,document.createTextNode(text));el.append(r);}L.DomEvent.disableClickPropagation(el);return el;};legend.addTo(map);
+  const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const el=L.DomUtil.create('div','map-legend');for(const [color,text] of [['#d7796c','Nhà vi phạm'],['#d33826','Phần nhà trong HLAT'],['#efbd4f','Hành lang an toàn'],['#286b9a','Đường dây trung thế'],['#34a56d','Nhà tăng thêm (B)'],['#a379be','Nhà không còn (B)']]){const r=node('div'),i=node('i');if(text.includes('(B)')){r.className='legend-difference';r.hidden=true;}i.style.background=color;r.append(i,document.createTextNode(text));el.append(r);}L.DomEvent.disableClickPropagation(el);return el;};legend.addTo(map);
   const fullBounds=L.geoJSON(baseline.zones).getBounds();map.fitBounds(fullBounds,{padding:[25,25]});
   map.on('mousemove',e=>$('coordinates').textContent=e.latlng.lat.toFixed(5)+'° N, '+e.latlng.lng.toFixed(5)+'° E');
   for(const f of baseline.zones.features)$('zone').add(new Option(f.properties.vung_ql,f.properties.vung_ql));
@@ -40,8 +40,8 @@
     worker.onerror=e=>{const error=new Error(e.message||'Không tải được bộ tính toán. Hãy mở bản đồ qua HTTP/HTTPS.');for(const p of pending.values())p.reject(error);pending.clear();$('engine-state').textContent='Bộ tính chưa sẵn sàng';};
     ready=rpc('init',{url:D.source.manifest});ready.then(r=>$('engine-state').textContent=fmt(r.house_count,0)+' nhà nguồn').catch(e=>{$('engine-state').textContent='Không nạp được bộ tính';status.textContent=e.message;});
   }
-  function setBusy(value){state.busy=value;$('cancel').hidden=!value;for(const el of [$('apply'),$('zone'),$('voltage'),$('search'),$('search-scope'),...document.querySelectorAll('.parameters input')])el.disabled=value||Boolean(state.drawing);$('scenario-form').setAttribute('aria-busy',String(value));window.dispatchEvent(new Event('hlat:busy'));}
-  function scopeArgs(distances){return {distances,zone:$('zone').value,voltage:$('voltage').value,...(state.mask?{mask:state.mask}:{})};}
+  function setBusy(value){state.busy=value;$('cancel').hidden=!value;for(const el of [$('apply'),$('zone'),$('voltage'),$('search'),$('search-scope'),...document.querySelectorAll('.parameters input')])el.disabled=value;$('scenario-form').setAttribute('aria-busy',String(value));window.dispatchEvent(new Event('hlat:busy'));}
+  function scopeArgs(distances){return {distances,zone:$('zone').value,voltage:$('voltage').value};}
   async function calculation(args){if(JSON.stringify(args)===JSON.stringify(baseArgs))return baseline;return rpc('analyze',{args});}
   async function calculate(compare){const turn=++epoch;setBusy(true);status.textContent='Đang chuẩn bị dữ liệu phân tích…';
     try{await ready;const distances=s=>['35','22','other'].map(k=>Number($(s+k).value));
@@ -50,14 +50,15 @@
       state.A=A;state.B=B;state.page=0;state.selected=null;state.sourceResults=null;detailEpoch++;$('details').hidden=true;highlight.clearLayers();
       if(compare)$('scenario-state').textContent='Đã tính A / B với các khoảng cách đang hiển thị.';
       render();if($('search-scope').value==='source'&&state.query)await runSourceSearch(0,false);status.textContent='Đã cập nhật bản đồ, danh mục và thống kê cùng bộ lọc.';return true;
-    }catch(e){if(turn===epoch){status.textContent='Chưa cập nhật: '+e.message;$('zone').value=state.A.args.zone;$('voltage').value=state.A.args.voltage;state.mask=state.A.args.mask||null;}return false;}
+    }catch(e){if(turn===epoch){status.textContent='Chưa cập nhật: '+e.message;$('zone').value=state.A.args.zone;$('voltage').value=state.A.args.voltage;}return false;}
     finally{if(turn===epoch)setBusy(false);}
   }
   function current(){return state[state.active];}
-  function scopeLabel(){return (current().args.zone||'Tất cả vùng')+' · '+(current().args.voltage?current().args.voltage+' kV':'Tất cả cấp điện áp')+' · Phương án '+state.active+(current().args.mask?' · Trong vùng khoanh':'');}
+  function scopeLabel(){return (current().args.zone||'Tất cả vùng')+' · '+(current().args.voltage?current().args.voltage+' kV':'Tất cả cấp điện áp')+' · Phương án '+state.active;}
   function differences(){if(!state.B)return {added:[],removed:[]};const a=new Set(state.A.houses.features.map(f=>f.properties.source_fid)),b=new Set(state.B.houses.features.map(f=>f.properties.source_fid));return {added:state.B.houses.features.filter(f=>!a.has(f.properties.source_fid)),removed:state.A.houses.features.filter(f=>!b.has(f.properties.source_fid))};}
   function render(){const r=current();for(const [name,data] of [['houses',r.houses],['pieces',r.pieces],['corridor',r.corridor],['lines',r.lines],['zones',r.zones]])layers[name].clearLayers().addData(data);
     document.querySelector('.map-top').hidden=!state.B;
+    for(const row of document.querySelectorAll('.legend-difference'))row.hidden=!state.B;
     $('total-houses').textContent=fmt(r.count,0);$('total-area').textContent=fmt(r.area);$('stats-scope').textContent=scopeLabel();
     $('view-b').disabled=!state.B;for(const s of ['A','B']){$('view-'+s.toLowerCase()).classList.toggle('active',s===state.active);$('view-'+s.toLowerCase()).setAttribute('aria-pressed',String(s===state.active));}
     $('comparison').hidden=!state.B;$('diff-control').hidden=!state.B;layers.difference.clearLayers();
@@ -94,9 +95,9 @@
   $('zone').onchange=filterChanged;$('voltage').onchange=filterChanged;
   $('scenario-form').onsubmit=e=>{e.preventDefault();calculate(true);};
   $('scenario-form').oninput=()=>$('scenario-state').textContent='Tham số đã thay đổi. Bấm tính để cập nhật kết quả.';
-  $('cancel').onclick=()=>{epoch++;worker.terminate();for(const p of pending.values())p.reject(new Error('Đã hủy tính toán.'));pending.clear();setBusy(false);state.mask=state.A.args.mask||null;window.dispatchEvent(new Event('hlat:render'));status.textContent='Đã hủy; giữ kết quả trước đó.';$('zone').value=state.A.args.zone;$('voltage').value=state.A.args.voltage;startWorker();};
-  $('home').onclick=()=>{if(state.busy||state.drawing)return;const filtered=state.A.args.zone||state.A.args.voltage||state.mask;state.mask=null;$('zone').value='';$('voltage').value='';$('search').value='';state.query='';state.sourceResults=null;searchEpoch++;state.page=0;state.selected=null;detailEpoch++;$('details').hidden=true;highlight.clearLayers();map.closePopup();if(filtered)calculate(false).then(()=>map.fitBounds(fullBounds,{padding:[25,25]}));else{map.fitBounds(fullBounds,{padding:[25,25]});renderCatalog();}};
-  $('close-detail').onclick=()=>{detailEpoch++;$('details').hidden=true;state.selected=null;highlight.clearLayers();renderCatalog();};
+  $('cancel').onclick=()=>{epoch++;worker.terminate();for(const p of pending.values())p.reject(new Error('Đã hủy tính toán.'));pending.clear();setBusy(false);window.dispatchEvent(new Event('hlat:render'));status.textContent='Đã hủy; giữ kết quả trước đó.';$('zone').value=state.A.args.zone;$('voltage').value=state.A.args.voltage;startWorker();};
+  $('home').onclick=()=>{if(state.busy)return;const filtered=state.A.args.zone||state.A.args.voltage;$('zone').value='';$('voltage').value='';$('search').value='';state.query='';state.sourceResults=null;searchEpoch++;state.page=0;state.selected=null;detailEpoch++;$('details').hidden=true;highlight.clearLayers();map.closePopup();if(filtered)calculate(false).then(()=>map.fitBounds(fullBounds,{padding:[25,25]}));else{map.fitBounds(fullBounds,{padding:[25,25]});renderCatalog();}};
+  $('close-detail').onclick=()=>{window.dispatchEvent(new Event('hlat:close-detail'));detailEpoch++;$('details').hidden=true;state.selected=null;highlight.clearLayers();renderCatalog();};
   $('table-toggle').onclick=()=>{$('stats').hidden=!$('stats').hidden;$('details').hidden=true;$('table-toggle').setAttribute('aria-expanded',String(!$('stats').hidden));};$('close-table').onclick=()=>{$('stats').hidden=true;$('table-toggle').setAttribute('aria-expanded','false');};
   for(const s of ['A','B'])$('view-'+s.toLowerCase()).onclick=()=>{state.active=s;state.page=0;state.selected=null;detailEpoch++;$('details').hidden=true;highlight.clearLayers();render();if($('search-scope').value==='source'&&state.query)runSourceSearch(0,false);status.textContent=scopeLabel();};
   $('diff').onchange=render;$('prev').onclick=()=>{state.page--;if($('search-scope').value==='source')runSourceSearch(state.page*30,false);else renderCatalog();};$('next').onclick=()=>{state.page++;if($('search-scope').value==='source')runSourceSearch(state.page*30,false);else renderCatalog();};
@@ -112,15 +113,5 @@
   else{for(const el of [$('apply'),$('zone'),$('voltage')])el.disabled=true;$('search-scope').options[1].disabled=true;status.textContent='Chế độ xem kết quả. Mở bằng MoBanDoWeb.bat để dùng phân tích nâng cao; xuất lại đủ ba lớp nếu chưa có dữ liệu nguồn.';}
   window.hlatMap=map;window.hlatLayers=layers;window.hlatRPC=rpc;
   window.hlatApp={getState:()=>state,current,ready:()=>ready,rpc,calculate,render,toggleSidebar,
-    setMask:async mask=>{if(state.busy)throw new Error('Đợi phép tính hiện tại hoàn tất.');state.mask=mask;const ok=await calculate(false);window.dispatchEvent(new Event('hlat:render'));return ok;},
-    showSource:(f,zoom=true)=>selectHouse(enrichSource(f),state.active,zoom),
-    setDrawing:type=>{state.drawing=type;setBusy(state.busy);},
-    restore:async session=>{const turn=++epoch;setBusy(true);try{await ready;
-      const args=distances=>({distances,zone:session.zone,voltage:session.voltage,...(session.mask?{mask:session.mask}:{})});
-      const A=await calculation(args(session.a)),B=session.b?await calculation(args(session.b)):null;if(turn!==epoch)return false;
-      state.A=A;state.B=B;state.mask=session.mask;state.active=session.active==='B'&&B?'B':'A';state.query='';state.sourceResults=null;state.page=0;state.selected=null;detailEpoch++;$('details').hidden=true;highlight.clearLayers();
-      $('zone').value=session.zone;$('voltage').value=session.voltage;$('search').value='';$('search-scope').value='violations';
-      ['35','22','other'].forEach((k,i)=>{$('a'+k).value=session.a[i];$('b'+k).value=(session.b||baseDistances.map((d,j)=>d+(j===2?1:2)))[i];});
-      $('scenario-state').textContent=session.b?'Đã khôi phục hai bộ khoảng cách từ phiên làm việc.':'Chưa tính phương án B.';render();return true;
-    }catch(e){status.textContent='Không mở được phiên: '+e.message;return false;}finally{if(turn===epoch)setBusy(false);}}};
+    showSource:(f,zoom=true)=>selectHouse(enrichSource(f),state.active,zoom)};
 })();

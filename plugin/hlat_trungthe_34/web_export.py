@@ -117,7 +117,7 @@ def export_web(result_path, destination, line_layer=None, house_layer=None, zone
         "try: server.serve_forever()\nexcept KeyboardInterrupt: pass\nfinally: server.server_close()\n",encoding="utf-8")
     (destination/"MoBanDoWeb.bat").write_text('@echo off\r\ncd /d "%~dp0"\r\npython serve.py\r\n',encoding="ascii")
     (destination/"HuongDan.txt").write_text(
-        "BẢN ĐỒ WEB CHỦ ĐỀ 34\nChạy MoBanDoWeb.bat (máy có Python) để mở máy chủ cục bộ.\n"
+        "BẢN ĐỒ HÀNH LANG AN TOÀN LƯỚI ĐIỆN TRUNG THẾ\nChạy MoBanDoWeb.bat (máy có Python) để mở máy chủ cục bộ.\n"
         "Hoặc chạy: python serve.py. Giữ cửa sổ máy chủ khi xem bản đồ.\n"
         "Đưa toàn bộ thư mục lên hosting tĩnh để có đường link; giữ cả source/, vendor/ và analysis-worker.js.\n"
         "Kéo/zoom; bật tắt lớp góc phải; chọn vùng; tìm nhà bằng FID hoặc mã nhận dạng; nhấp nhà để xem số liệu.\n"
@@ -132,8 +132,5 @@ def export_web(result_path, destination, line_layer=None, house_layer=None, zone
     with (destination/'HuongDan.txt').open('a',encoding='utf-8') as guide:
         guide.write('Nhấp thẳng nhà trên bản đồ để xem thông tin. Khi phóng gần (zoom từ 16), nhấp nhà nguồn kể cả ngoài HLAT để nhận diện.\n'
                     'Chọn Toàn bộ nhà nguồn bên ô tìm kiếm để tra FID/mã cả nhà chưa vi phạm.\n'
-                    'Công cụ GIS: đo khoảng cách/diện tích, khoanh vùng truy vấn; nhấp điểm rồi Kết thúc vẽ. Enter: kết thúc, Esc: hủy.\n'
-                    'Vùng khoanh giới hạn phép tính của A/B, thống kê và danh mục. Bỏ vùng khoanh giữ các tham số khác.\n'
-                    'Xuất GeoJSON theo lớp đang lọc; lưu/mở phiên JSON để giữ khung nhìn, A/B, vùng khoanh và phép đo.\n'
-                    'Vĩ độ/Kinh độ dùng WGS84; phép đo là đo phẳng theo CRS mét của dữ liệu.\n')
+                    'Chọn Tất cả vùng quản lý hoặc Xem toàn bộ để bỏ lọc vùng.\n')
     return destination/"index.html"

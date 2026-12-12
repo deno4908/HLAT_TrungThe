@@ -1,5 +1,19 @@
-# Checkout hosting riêng; nguồn và demo web đã nằm trong repo này.
+# Chỉ đưa mã plugin, bộ cài, hướng dẫn và công cụ phát triển lên GitHub.
+# Dữ liệu/demo và tài liệu bài nộp được giữ cục bộ.
+/assets/
+/demo/
+/kiem_thu/
+/tai_lieu/
+/tests/
+/scripts/
+/README.txt
+/SHA256.json
+/Mo_Demo_QGIS.bat
+/Mo_Demo_QGIS.ps1
+
+# Checkout và cấu hình hosting riêng.
 /web_site/
+/.openai/
 
 # Môi trường phát triển và trạng thái máy cá nhân.
 /.build_venv/
@@ -9,6 +23,8 @@
 /.venv/
 /venv/
 /.codex/
+/.qgis2web_integration/
+/.review_*/
 /.idea/
 /.vscode/
 __pycache__/
@@ -31,6 +47,31 @@ htmlcov/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Dữ liệu nguồn, đầu ra GIS, báo cáo và các bộ nén cục bộ.
+*.gpkg
+*.sqlite
+*.shp
+*.shx
+*.dbf
+*.prj
+*.cpg
+*.qix
+*.sbn
+*.sbx
+*.geojson
+*.kml
+*.kmz
+*.tif
+*.tiff
+*.csv
+*.pdf
+*.docx
+*.pptx
+*.rar
+*.7z
+*.zip
+!/hlat_trungthe_34.zip
 
 # Cấu hình xác thực cục bộ.
 .env

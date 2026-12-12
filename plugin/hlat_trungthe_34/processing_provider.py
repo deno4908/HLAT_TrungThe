@@ -19,7 +19,7 @@ class ViolationAlgorithm(QgsProcessingAlgorithm):
         return "Giám sát HLAT lưới điện trung thế"
 
     def group(self):
-        return "Chủ đề 34"
+        return "Phân tích hành lang an toàn"
 
     def groupId(self):
         return "chude34"
@@ -29,7 +29,7 @@ class ViolationAlgorithm(QgsProcessingAlgorithm):
 
     def shortHelpString(self):
         return ("Tạo vùng đệm mỗi phía đường dây, hợp nhất hành lang, tính phần nhà giao hành lang "
-                "và thống kê theo vùng quản lý. Khoảng cách mặc định theo đề bài: 35 kV = 4 m, "
+                "và thống kê theo vùng quản lý. Khoảng cách khởi tạo: 35 kV = 4 m, "
                 "22 kV = 3 m, cấp còn lại = 2 m. Chỉ tính giao diện tích dương. "
                 "Kết quả: GeoPackage, danh mục CSV, thống kê CSV, nhật ký CSV và cấu hình JSON. "
                 "Không ghi đè tệp đã tồn tại. Số nhà tính theo FID nguồn, không theo mã thuộc tính.")
@@ -79,7 +79,7 @@ class HlatProvider(QgsProcessingProvider):
         return "hlat34"
 
     def name(self):
-        return "HLAT Trung thế · Chủ đề 34"
+        return "HLAT Trung thế"
 
     def loadAlgorithms(self):
         self.addAlgorithm(ViolationAlgorithm())

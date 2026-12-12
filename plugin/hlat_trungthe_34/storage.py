@@ -93,12 +93,12 @@ def save_result(result, destination, crs, transform_context, parameters, feedbac
                 writer.writerow(fields)
                 writer.writerows(rows)
         info = {
-            "plugin_version": "1.2.0", "created_at": datetime.now(timezone(timedelta(hours=7))).isoformat(),
+            "plugin_version": "1.2.6", "created_at": datetime.now(timezone(timedelta(hours=7))).isoformat(),
             "crs": crs.authid(), "area_method": "Diện tích phẳng của hình học trong CRS mét",
             "buffer_segments_per_quadrant": 8, "parameters": parameters,
             "metrics": result.metrics,
             "counting": "Mỗi FID nguồn là một nhà/khối nhà. Số nhà giữa các vùng không cộng thành tổng duy nhất.",
-            "model": "Giao hình học 2D có diện tích dương; ngưỡng lấy từ cấu hình bài tập.",
+            "model": "Giao hình học 2D có diện tích dương; khoảng cách theo cấu hình của người dùng.",
             "files": {k: p.name for k, p in names.items()},
         }
         (tempdir / names["INFO"].name).write_text(json.dumps(info, ensure_ascii=False, indent=2), encoding="utf-8")
