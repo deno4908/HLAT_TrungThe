@@ -7,6 +7,7 @@ from datetime import datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
+from urllib.parse import quote
 
 from qgis.PyQt.QtCore import Qt, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter
@@ -313,12 +314,17 @@ class HlatDialog(QDialog):
         self.pdf_button = QPushButton("Xuất bản đồ PDF…"); self.pdf_button.clicked.connect(self.export_pdf)
         self.web_button = QPushButton("Xuất bản đồ web…")
         web_menu = QMenu(self.web_button)
-        web_menu.addAction("Web HLAT (tra cứu, so sánh A/B)…", self.export_web)
+        self.web_hlat_action = web_menu.addAction("Web HLAT (tra cứu, so sánh A/B)…", self.export_web)
         self.qgis2web_action = web_menu.addAction("Xuất qua QGIS2Web…", self.export_qgis2web)
+        web_menu.addSeparator()
+        web_menu.addAction("Mở lại bản đồ web…", self.open_saved_web)
+        self.web_hlat_action.setEnabled(False)
+        self.qgis2web_action.setEnabled(False)
         self.web_button.setMenu(web_menu)
         self.folder_button = QPushButton("Mở thư mục kết quả"); self.folder_button.clicked.connect(self.open_output_folder)
         for button in (self.catalog_button, self.pdf_button, self.web_button, self.folder_button):
             button.setEnabled(False); row.addWidget(button)
+        self.web_button.setEnabled(True)
         row.addStretch(); layout.addLayout(row); self.tabs.addTab(page, "Kết quả và thống kê")
 
     def add_data(self):
@@ -370,8 +376,9 @@ class HlatDialog(QDialog):
                        self.house_combo, self.zone_combo, self.voltage_field, self.zone_field, self.crs, self.only_houses,
                        self.buffer_segments, *self.distances):
             widget.setEnabled(not running)
-        for widget in (self.catalog_button, self.pdf_button, self.web_button, self.folder_button):
+        for widget in (self.catalog_button, self.pdf_button, self.folder_button, self.web_hlat_action, self.qgis2web_action):
             widget.setEnabled(not running and self.outputs is not None)
+        self.web_button.setEnabled(not running)
         self.cancel_button.setEnabled(running)
         self.status.setText("Đang xử lý…" if running else "Sẵn sàng")
 
@@ -410,7 +417,8 @@ class HlatDialog(QDialog):
                 if j: item.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
                 self.summary_table.setItem(i, j, item)
         self.chart.rows = rows; self.chart.update()
-        for widget in (self.catalog_button, self.pdf_button, self.web_button, self.folder_button):
+        for widget in (self.catalog_button, self.pdf_button, self.web_button, self.folder_button,
+                       self.web_hlat_action, self.qgis2web_action):
             widget.setEnabled(True)
         self.tabs.setCurrentIndex(1); self.status.setText("Hoàn tất • đã lưu GeoPackage, hai bảng CSV và nhật ký")
         self.progress.setValue(100)
@@ -508,7 +516,7 @@ class HlatDialog(QDialog):
         from .qgis2web_bridge import Qgis2WebNotInstalled, open_qgis2web
         try:
             open_qgis2web(self.layers)
-            self.log.append("Đã mở QGIS2Web với mẫu hlat34-interactive: nền OpenStreetMap, tìm nhà, lọc vùng, danh mục, thống kê và CSV. Giữ mẫu này rồi chọn Local Export để lưu bản web.")
+            self.log.append("Đã mở QGIS2Web với mẫu hlat34-interactive. Chọn Local Export để lưu; sau đó dùng Xuất bản đồ web → Mở lại bản đồ web… để mở index.html qua HTTP và tải nền OpenStreetMap.")
             self.hide()
         except Qgis2WebNotInstalled as error:
             QMessageBox.information(self, "Cài QGIS2Web", str(error))
@@ -531,13 +539,42 @@ class HlatDialog(QDialog):
                 except RuntimeError: line = None
             sources = getattr(self, 'analyzed_sources', [line, self.house_combo.currentLayer(), self.zone_combo.currentLayer()])
             index = export_web(self.outputs["OUTPUT"], target, *sources)
-            server = ThreadingHTTPServer(("127.0.0.1", 0), partial(SimpleHTTPRequestHandler, directory=str(target)))
-            Thread(target=server.serve_forever, daemon=True).start()
-            self.web_servers.append(server)
-            QDesktopServices.openUrl(QUrl("http://127.0.0.1:%d/" % server.server_port))
+            self.open_web_index(index)
             self.log.append("Đã xuất bản đồ web: " + str(index) + ". Giữ QGIS mở để xem máy chủ cục bộ; dùng MoBanDoWeb.bat để mở lại.")
         except Exception as error:
             QMessageBox.warning(self, "Lỗi xuất bản đồ web", str(error))
+
+    def open_web_index(self, index):
+        index = Path(index).resolve()
+        if not index.is_file():
+            raise RuntimeError("Không tìm thấy tệp bản đồ HTML: " + str(index))
+        directory = str(index.parent)
+        server = next((s for s in self.web_servers if getattr(s, "hlat_directory", None) == directory
+                       and s.fileno() != -1), None)
+        if server is None:
+            class WebHandler(SimpleHTTPRequestHandler):
+                def end_headers(self):
+                    self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+                    super().end_headers()
+            server = ThreadingHTTPServer(("127.0.0.1", 0), partial(WebHandler, directory=directory))
+            server.daemon_threads = True
+            server.hlat_directory = directory
+            Thread(target=server.serve_forever, daemon=True).start()
+            self.web_servers.append(server)
+        url = "http://127.0.0.1:%d/%s" % (server.server_port, quote(index.name))
+        QDesktopServices.openUrl(QUrl(url))
+        self.log.append("Đã mở bản đồ web: " + url + ". Giữ QGIS mở để dùng máy chủ cục bộ.")
+        return url
+
+    def open_saved_web(self):
+        directory = str(Path(self.outputs["OUTPUT"]).parent) if self.outputs else ""
+        path, _ = QFileDialog.getOpenFileName(self, "Chọn index.html của bản đồ đã xuất", directory, "Bản đồ HTML (*.html *.htm)")
+        if not path:
+            return
+        try:
+            self.open_web_index(path)
+        except Exception as error:
+            QMessageBox.warning(self, "Không mở được bản đồ web", str(error))
 
     def closeEvent(self, event):
         # Giữ đối tượng dialog/context sống trong khi worker đang chạy.

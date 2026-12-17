@@ -2,7 +2,7 @@
 
 Plugin tính diện tích phần nhà và khối nhà nằm trong hành lang an toàn lưới điện trung thế, thống kê theo vùng quản lý điện lực.
 
-Phiên bản **1.2.7**. Đã kiểm thử với **QGIS 3.44.13 / Python 3.12 trên Windows**.
+Phiên bản **1.2.8**. Đã kiểm thử với **QGIS 3.44.13 / Python 3.12 trên Windows**.
 
 ## Chức năng
 
@@ -100,8 +100,23 @@ Tính lại trên web dùng GEOS-WASM trong CRS mét, giữ số phân đoạn B
 2. Chạy phân tích HLAT → **Xuất bản đồ web… → Xuất qua QGIS2Web…**.
 3. Giữ **Leaflet** và **Appearance → Template → hlat34-interactive**. Plugin chọn sẵn bốn lớp kết quả của lần chạy hiện tại.
 4. Bấm **Local Export…**, chọn thư mục lưu. Chia sẻ toàn bộ thư mục xuất gồm index.html và tài nguyên.
+5. Trong HLAT, chọn **Xuất bản đồ web… → Mở lại bản đồ web…**, chọn **index.html** vừa xuất. Plugin mở qua `http://127.0.0.1:…` để trình duyệt gửi Referer khi tải nền. Giữ QGIS mở trong lúc xem.
 
 Mẫu QGIS2Web có nền OpenStreetMap, tìm FID/mã, lọc vùng, danh mục, thống kê, CSV và thông tin khi nhấp nhà. Bộ chuyển tiếp đã kiểm thử với **QGIS2Web 5.0.0 / QGIS 3.44.13**. Nếu danh sách lớp cũ vẫn hiện, đóng QGIS2Web rồi mở lại từ HLAT.
+
+### Mở lại bản đồ và xử lý nền 403
+
+**Xuất bản đồ web… → Mở lại bản đồ web…** mở được cả Web HLAT và kết quả QGIS2Web đã lưu, kể cả khi chưa chạy phân tích trong phiên QGIS hiện tại. Chọn `index.html` của bản đồ; plugin khởi động máy chủ chỉ trên máy bạn và mở trình duyệt. Có thể dùng cách này với bản xuất cũ mà không phải tính lại dữ liệu.
+
+Nhấp đúp `index.html` mở bằng `file://`, không gửi Referer HTTP. [OpenStreetMap yêu cầu Referer cho bản đồ trên web](https://operations.osmfoundation.org/policies/tiles/); cách mở trực tiếp có thể làm nền xuất hiện **403 Access blocked**. Bản xuất mới tắt nền trực tuyến khi mở bằng file và hiển thị hướng dẫn; các lớp kết quả, tìm kiếm và thống kê QGIS2Web vẫn sử dụng được.
+
+Nếu muốn mở độc lập với QGIS, tại thư mục chứa `index.html`, mở Terminal và chạy:
+
+```powershell
+python -m http.server 8000 --bind 127.0.0.1
+```
+
+Mở **http://127.0.0.1:8000/** trong trình duyệt và giữ Terminal đang chạy. Nếu cổng 8000 đang dùng, chọn cổng khác và đổi địa chỉ tương ứng. Không tải lại liên tục khi dịch vụ từ chối; có thể chọn **Nền trắng** để tiếp tục tra cứu các lớp kết quả.
 
 ## Cấu trúc mã nguồn
 

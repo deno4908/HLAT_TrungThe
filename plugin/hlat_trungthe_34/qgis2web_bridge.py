@@ -32,6 +32,7 @@ def prepare_template(layers):
         raise RuntimeError('Template full-screen của QGIS2Web không hợp lệ.')
     template = template.replace('lang="en"', 'lang="vi"').replace(
         'initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width', 'width=device-width,initial-scale=1')
+    template = template.replace('</head>', '<meta name="referrer" content="strict-origin-when-cross-origin">\n</head>')
     template = template.replace('</head>', '<!-- HLAT34 generated interactive template -->\n<style>\n' + css + '\n</style>\n</head>')
     # QGIS2Web 5.0 đọc template bằng encoding mặc định của Windows. JS dùng
     # Unicode escapes để tiếng Việt đúng cả trên máy dùng code page ANSI.

@@ -2,7 +2,7 @@
 name=HLAT Trung thế
 description=Giám sát nhà và khối nhà trong hành lang an toàn lưới điện trung thế theo vùng quản lý.
 about=Tạo buffer theo cấp điện áp, hợp nhất hành lang, giao cắt nhà và thống kê theo vùng quản lý. Sử dụng các lớp vector được chọn trong QGIS, trường điện áp và tên vùng do người dùng chỉ định. Xuất PDF, web HLAT hoặc mở QGIS2Web để xuất kết quả (cài riêng, tùy chọn).
-version=1.2.7
+version=1.2.8
 qgisMinimumVersion=3.44
 qgisMaximumVersion=3.99
 author=Nhóm phát triển HLAT

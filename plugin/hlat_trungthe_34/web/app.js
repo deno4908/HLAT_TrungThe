@@ -13,7 +13,8 @@
   const node=(tag,text,className)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(className)el.className=className;return el;};
   const map=L.map('map',{preferCanvas:true,maxZoom:20,zoomControl:false});L.control.zoom({position:'topright'}).addTo(map);
   for(const [name,z] of [['regions',350],['corridor',360],['powerlines',420],['houses',430],['pieces',440],['difference',450],['highlight',460]])map.createPane(name).style.zIndex=z;
-  const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:20,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}), blank=L.layerGroup();
+  const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxNativeZoom:19,maxZoom:20,referrerPolicy:'strict-origin-when-cross-origin',attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}), blank=L.layerGroup();
+  osm.on('tileerror',()=>{if(map.hasLayer(osm)){map.removeLayer(osm);blank.addTo(map);status.textContent='Không tải được nền OpenStreetMap; đã chuyển sang nền trắng. Các lớp kết quả vẫn hoạt động.';}});
   (location.protocol==='file:'?blank:osm).addTo(map);
   const layers={
     zones:L.geoJSON(null,{pane:'regions',style:{color:'#617985',weight:1.4,fillOpacity:0},onEachFeature:(f,l)=>l.bindTooltip(String(f.properties.vung_ql||''),{sticky:true})}),
@@ -25,7 +26,8 @@
   };
   const highlight=L.geoJSON(null,{pane:'highlight',interactive:false,style:{color:'#00b9d0',weight:4,fillOpacity:0}}).addTo(map);
   for(const layer of Object.values(layers))layer.addTo(map);
-  L.control.layers({'OpenStreetMap':osm,'Nền trắng':blank},{'Vùng quản lý':layers.zones,'Đường dây trung thế':layers.lines,'Hành lang an toàn':layers.corridor,'Nhà vi phạm':layers.houses,'Phần nhà trong HLAT':layers.pieces,'Nhà tăng / giảm':layers.difference},{position:'topright'}).addTo(map);
+  const basemaps=location.protocol==='file:'?{'Nền trắng':blank}:{'OpenStreetMap':osm,'Nền trắng':blank};
+  L.control.layers(basemaps,{'Vùng quản lý':layers.zones,'Đường dây trung thế':layers.lines,'Hành lang an toàn':layers.corridor,'Nhà vi phạm':layers.houses,'Phần nhà trong HLAT':layers.pieces,'Nhà tăng / giảm':layers.difference},{position:'topright'}).addTo(map);
   L.control.scale({imperial:false}).addTo(map);
   const legend=L.control({position:'bottomright'});legend.onAdd=()=>{const el=L.DomUtil.create('div','map-legend');for(const [color,text] of [['#d7796c','Nhà vi phạm'],['#d33826','Phần nhà trong HLAT'],['#efbd4f','Hành lang an toàn'],['#286b9a','Đường dây trung thế'],['#34a56d','Nhà tăng thêm (B)'],['#a379be','Nhà không còn (B)']]){const r=node('div'),i=node('i');if(text.includes('(B)')){r.className='legend-difference';r.hidden=true;}i.style.background=color;r.append(i,document.createTextNode(text));el.append(r);}L.DomEvent.disableClickPropagation(el);return el;};legend.addTo(map);
   const fullBounds=L.geoJSON(baseline.zones).getBounds();map.fitBounds(fullBounds,{padding:[25,25]});

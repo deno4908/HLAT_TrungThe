@@ -94,7 +94,7 @@ def save_result(result, destination, crs, transform_context, parameters, feedbac
                 writer.writerow(fields)
                 writer.writerows(rows)
         info = {
-            "plugin_version": "1.2.7", "created_at": datetime.now(timezone(timedelta(hours=7))).isoformat(),
+            "plugin_version": "1.2.8", "created_at": datetime.now(timezone(timedelta(hours=7))).isoformat(),
             "crs": crs.authid(), "area_method": "Diện tích ellipsoid WGS84 (QgsDistanceArea)",
             "area_ellipsoid": AREA_ELLIPSOID,
             "buffer_segments_per_quadrant": result.metrics["buffer_segments_per_quadrant"], "parameters": parameters,

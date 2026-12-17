@@ -15,6 +15,8 @@ body.hlat-q2w { margin:0; display:flex; flex-direction:column; height:100dvh; ov
 #q2w-search { width:190px }
 #q2w-zone { max-width:215px }
 .q2w-summary { display:flex; gap:7px; flex-wrap:wrap; padding:8px 16px; border-bottom:1px solid #d5dadd; font-size:15px }
+.q2w-basemap-notice { padding:8px 16px; border-bottom:1px solid #d5dadd; background:#fff9e8; font-size:13px; line-height:1.5; overflow-wrap:anywhere }
+.q2w-basemap-notice[hidden] { display:none }
 .q2w-workspace { position:relative; flex:1; min-height:0 }
 .hlat-q2w #map { width:100%; height:100%; background:#eef2f3 }
 .q2w-panel { position:absolute; z-index:700; top:10px; bottom:10px; left:10px; width:365px; padding:14px; overflow:auto; background:white; border:1px solid #aeb6ba; box-shadow:0 1px 5px #0002 }

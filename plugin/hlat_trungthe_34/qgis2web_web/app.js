@@ -58,9 +58,24 @@
   for (const name of [...new Set([...allZones,...allPieces].map(f => String(f.properties.vung_ql || 'Chưa phân vùng')))].sort((a,b)=>a.localeCompare(b,'vi'))) {
     const option = node('option',name); option.value = name; $('q2w-zone').append(option);
   }
+  const localFile = location.protocol === 'file:';
+  const notice = node('div',undefined,'q2w-basemap-notice');
+  notice.hidden = true; notice.setAttribute('role','status'); summary.after(notice);
+  const explainBasemap = text => {notice.textContent=text;notice.hidden=false;};
+  const localHelp = 'Đang mở trực tiếp index.html nên nền trực tuyến được tắt. Trong plugin HLAT, chọn Xuất bản đồ web → Mở lại bản đồ web… và chọn index.html. Hoặc mở Terminal tại thư mục này, chạy python -m http.server 8000 --bind 127.0.0.1 rồi truy cập http://127.0.0.1:8000/.';
   const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom:map.getMaxZoom(), maxNativeZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
-  }).addTo(map);
+    maxZoom:map.getMaxZoom(), maxNativeZoom:19, referrerPolicy:'strict-origin-when-cross-origin',
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+  });
+  osm.on('tileerror',()=>{
+    if(!map.hasLayer(osm)) return;
+    map.removeLayer(osm);$('q2w-basemap').value='blank';
+    explainBasemap('Không tải được nền OpenStreetMap; đã chuyển sang nền trắng. Các lớp kết quả và tra cứu vẫn hoạt động. Nếu đang mở qua HTTP/HTTPS, kiểm tra kết nối và cài đặt chặn Referer của trình duyệt trước khi chọn lại OpenStreetMap.');
+  });
+  if(localFile){
+    $('q2w-basemap').value='blank';$('q2w-basemap').querySelector('option[value="osm"]').disabled=true;
+    explainBasemap(localHelp);
+  }else osm.addTo(map);
   const layerControl=document.querySelector('.leaflet-control-layers');
   if (layerControl) {
     const toggle=node('button','Lớp','q2w-layer-toggle');toggle.type='button';
@@ -74,7 +89,6 @@
   }
   L.control.scale({imperial:false}).addTo(map);
   const setStatus = text => { $('q2w-status').textContent = text; };
-  osm.on('tileerror',()=>setStatus('Chưa tải được nền OpenStreetMap. Các lớp kết quả vẫn xem và tra cứu được.'));
 
   function popup(feature) {
     const p = feature.properties, box = node('div',undefined,'q2w-popup');
@@ -225,7 +239,10 @@
   $('q2w-home').onclick=()=>{state.zone='';state.query='';$('q2w-zone').value='';$('q2w-search').value='';map.closePopup();apply();fit(zones.getBounds());};
   $('q2w-catalog').onclick=()=>togglePanel('catalog');$('q2w-statistics').onclick=()=>togglePanel('stats');
   $('q2w-close-panel').onclick=()=>togglePanel(state.panel);$('q2w-csv').onclick=downloadCsv;
-  $('q2w-basemap').onchange=()=>{$('q2w-basemap').value==='osm'?osm.addTo(map):map.removeLayer(osm);};
+  $('q2w-basemap').onchange=()=>{
+    if($('q2w-basemap').value==='osm'&&!localFile){notice.hidden=true;osm.addTo(map);}
+    else {map.removeLayer(osm);if(localFile){$('q2w-basemap').value='blank';explainBasemap(localHelp);}}
+  };
   $('q2w-fullscreen').disabled=!document.documentElement.requestFullscreen;
   $('q2w-fullscreen').onclick=async()=>{
     try { document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen(); }
