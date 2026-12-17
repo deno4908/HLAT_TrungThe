@@ -259,6 +259,8 @@ def make_layout(project, layers, metrics, detail=False, sources=None):
     distances = metrics.get("distances_m", [4,3,2])
     label("KHOẢNG CÁCH MỖI PHÍA ĐƯỜNG DÂY", 312, 239, 90, 6, 9, True)
     label("35 kV: %g m; 22 kV: %g m; cấp còn lại: %g m" % tuple(distances), 312, 247, 90, 6, 9)
+    label("Buffer: %s phân đoạn mỗi 1/4 cung tròn" % metrics.get("buffer_segments_per_quadrant", 8),
+          312, 255, 90, 5, 8)
 
     scale = QgsLayoutItemScaleBar(layout); scale.setStyle("Single Box"); scale.setLinkedMap(map_item)
     scale.setId("scale_bar"); scale.applyDefaultSize(); scale.setFont(QFont("Arial", 8))
@@ -271,7 +273,8 @@ def make_layout(project, layers, metrics, detail=False, sources=None):
     layout.addLayoutItem(scale); scale.attemptMove(QgsLayoutPoint(20,264))
     label("Tỷ lệ 1 : " + _number(map_item.scale()), 160, 264, 90, 8, 9)
     label("BẮC  ↑", 373, 262, 30, 10, 11, True, right=True)
-    label("Hệ tọa độ: %s · Đơn vị tọa độ: mét · Diện tích tính theo giao hình học 2D." % layers["hanh_lang"].crs().authid(),
+    area_note = "Diện tích: ellipsoid WGS84." if metrics.get("area_ellipsoid") == "WGS84" else "Diện tích tính theo giao hình học 2D."
+    label("Hệ tọa độ: %s · Đơn vị tọa độ: mét · %s" % (layers["hanh_lang"].crs().authid(), area_note),
           19, 277, 380, 6, 9)
     label("Dữ liệu: các lớp đầu vào và kết quả của lần phân tích.", 19, 283, 280, 5, 8)
     label("HLAT Trung thế · %s / 02" % ("02" if detail else "01"), 331, 283, 72, 5, 8, right=True)

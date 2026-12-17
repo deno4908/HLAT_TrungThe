@@ -9,3 +9,7 @@ GEOS-WASM 3.1.1: LGPL-3.0-or-later; GEOS-LICENSE.md.
   Có thể thay thế các tệp này bằng bản build từ nguồn tương ứng; ứng dụng không sửa GEOS.
 Proj4js 2.12.1: MIT; PROJ4-LICENSE.md; https://github.com/proj4js/proj4js/tree/2.12.1
   proj4.js: đổi đối số UMD từ this thành globalThis để chạy trong ES module Web Worker.
+GeographicLib Geodesic 2.2.0: MIT; GEOGRAPHICLIB-LICENSE.txt.
+  Nguồn và API: https://github.com/geographiclib/geographiclib-js/tree/v2.2.0
+  Gói npm: https://www.npmjs.com/package/geographiclib-geodesic/v/2.2.0
+  geographiclib-geodesic.js: bản minified từ gói npm, đổi window.geodesic thành globalThis.geodesic để chạy trong Web Worker.

@@ -11,6 +11,7 @@ from qgis.PyQt.QtCore import QVariant
 from qgis.core import (
     QgsFeature, QgsField, QgsProcessingException, QgsVectorFileWriter, QgsVectorLayer,
 )
+from .core import AREA_ELLIPSOID
 
 HOUSE_FIELDS = [("source_fid", QVariant.LongLong), ("ma_nhan_dang", QVariant.String),
                 ("phan_loai", QVariant.String), ("ten", QVariant.String),
@@ -63,7 +64,7 @@ def save_result(result, destination, crs, transform_context, parameters, feedbac
     try:
         gpkg = tempdir / destination.name
         layers = [
-            memory_layer("hanh_lang", [(result.corridor, [result.corridor.area()])],
+            memory_layer("hanh_lang", [(result.corridor, [result.metrics["corridor_area_m2"]])],
                          [("dien_tich_m2", QVariant.Double)], crs),
             memory_layer("nha_vi_pham", result.houses, HOUSE_FIELDS, crs),
             memory_layer("phan_vi_pham", result.pieces, PIECE_FIELDS, crs),
@@ -93,11 +94,12 @@ def save_result(result, destination, crs, transform_context, parameters, feedbac
                 writer.writerow(fields)
                 writer.writerows(rows)
         info = {
-            "plugin_version": "1.2.6", "created_at": datetime.now(timezone(timedelta(hours=7))).isoformat(),
-            "crs": crs.authid(), "area_method": "Diện tích phẳng của hình học trong CRS mét",
-            "buffer_segments_per_quadrant": 8, "parameters": parameters,
+            "plugin_version": "1.2.7", "created_at": datetime.now(timezone(timedelta(hours=7))).isoformat(),
+            "crs": crs.authid(), "area_method": "Diện tích ellipsoid WGS84 (QgsDistanceArea)",
+            "area_ellipsoid": AREA_ELLIPSOID,
+            "buffer_segments_per_quadrant": result.metrics["buffer_segments_per_quadrant"], "parameters": parameters,
             "metrics": result.metrics,
-            "counting": "Mỗi FID nguồn là một nhà/khối nhà. Số nhà giữa các vùng không cộng thành tổng duy nhất.",
+            "counting": "Mỗi FID nguồn là một đối tượng. Mặc định xét toàn bộ lớp nhà; có thể lọc Nhà/Khối nhà. Số nhà giữa các vùng không cộng thành tổng duy nhất.",
             "model": "Giao hình học 2D có diện tích dương; khoảng cách theo cấu hình của người dùng.",
             "files": {k: p.name for k, p in names.items()},
         }

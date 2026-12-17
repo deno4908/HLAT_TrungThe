@@ -13,7 +13,7 @@ from qgis.PyQt.QtGui import QColor, QDesktopServices, QFont, QIcon, QPainter
 from qgis.PyQt.QtWidgets import (
     QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame,
     QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-    QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSplitter, QTabWidget, QTableWidget, QToolButton,
+    QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSpinBox, QSplitter, QTabWidget, QTableWidget, QToolButton,
     QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget,
 )
 from qgis.core import (
@@ -24,6 +24,7 @@ from qgis.core import (
 from qgis.gui import QgsFieldComboBox, QgsMapLayerComboBox, QgsProjectionSelectionWidget
 from .maps import add_results, export_maps
 from .ui import apply_dialog_style
+from .core import BUFFER_SEGMENTS
 
 
 class AreaChart(QWidget):
@@ -170,8 +171,8 @@ class HlatDialog(QDialog):
         data_form.addRow("Phân vùng quản lý điện lực", self.zone_combo)
         data_form.addRow("Trường tên vùng", self.zone_field)
         self.only_houses = QCheckBox("Chỉ lấy Nhà và Khối nhà khi lớp có trường phanLoai")
-        self.only_houses.setChecked(True)
-        self.only_houses.setToolTip("Bỏ chọn để xét toàn bộ polygon của lớp nhà. Nếu không có trường phanLoai, toàn bộ polygon được xét.")
+        self.only_houses.setChecked(False)
+        self.only_houses.setToolTip("Mặc định xét toàn bộ polygon của lớp nhà, kể cả Cụm dân cư. Bật để chỉ lấy Nhà và Khối nhà. Nếu không có trường phanLoai, toàn bộ polygon được xét.")
         data_form.addRow("", self.only_houses)
         layout.addWidget(data_group)
 
@@ -194,6 +195,16 @@ class HlatDialog(QDialog):
         hint.setObjectName("fieldHint")
         hint.setWordWrap(True)
         settings_layout.addWidget(hint, 2, 0, 1, 3)
+        settings_layout.addWidget(QLabel("Số phân đoạn Buffer"), 3, 0)
+        self.buffer_segments = QSpinBox()
+        self.buffer_segments.setRange(1, 128)
+        self.buffer_segments.setValue(BUFFER_SEGMENTS)
+        self.buffer_segments.setToolTip("Số đoạn thẳng xấp xỉ mỗi 1/4 cung tròn ở đầu và góc đường dây. Mặc định 5, tương ứng tham số Segments của Buffer trong QGIS.")
+        settings_layout.addWidget(self.buffer_segments, 3, 1)
+        segment_hint = QLabel("Mỗi 1/4 cung tròn; mặc định 5.")
+        segment_hint.setObjectName("fieldHint")
+        segment_hint.setWordWrap(True)
+        settings_layout.addWidget(segment_hint, 3, 2)
         layout.addWidget(settings_group)
 
         output_group = QGroupBox("Lưu kết quả")
@@ -205,7 +216,7 @@ class HlatDialog(QDialog):
         project_crs = QgsProject.instance().crs()
         self.crs.setCrs(project_crs if self.metric_crs(project_crs) else QgsCoordinateReferenceSystem())
         self.crs.crsChanged.connect(self.crs_changed)
-        output_form.addRow("Hệ tọa độ đo (mét)", self.crs)
+        output_form.addRow("Hệ tọa độ xử lý (mét)", self.crs)
         output_row = QHBoxLayout()
         output_row.setSpacing(8)
         self.output_path = QLineEdit()
@@ -339,7 +350,8 @@ class HlatDialog(QDialog):
         self.analyzed_line_layer = source_layers[0]
         self.analyzed_sources = [layer.clone() for layer in source_layers]
         params.update(VOLTAGE_FIELD=self.voltage_field.currentField(), ZONE_FIELD=self.zone_field.currentField(),
-                      ONLY_HOUSES=self.only_houses.isChecked(), CRS=self.crs.crs(), OUTPUT=self.output_path.text().strip())
+                      ONLY_HOUSES=self.only_houses.isChecked(), BUFFER_SEGMENTS=self.buffer_segments.value(),
+                      CRS=self.crs.crs(), OUTPUT=self.output_path.text().strip())
         params.update(zip(("D35", "D22", "DOTHER"), [s.value() for s in self.distances]))
         algorithm = QgsApplication.processingRegistry().algorithmById("hlat34:phan_tich_vi_pham")
         self.task = QgsProcessingAlgRunnerTask(algorithm, params, self.context, self.feedback)
@@ -355,7 +367,8 @@ class HlatDialog(QDialog):
 
     def set_running(self, running):
         for widget in (self.run_button, self.add_data_button, self.output_button, self.output_path, self.line_combo,
-                       self.house_combo, self.zone_combo, self.voltage_field, self.zone_field, self.crs, self.only_houses, *self.distances):
+                       self.house_combo, self.zone_combo, self.voltage_field, self.zone_field, self.crs, self.only_houses,
+                       self.buffer_segments, *self.distances):
             widget.setEnabled(not running)
         for widget in (self.catalog_button, self.pdf_button, self.web_button, self.folder_button):
             widget.setEnabled(not running and self.outputs is not None)

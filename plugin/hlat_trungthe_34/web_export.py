@@ -1,4 +1,4 @@
-"""Xuất Leaflet và bộ tính GEOS trên CRS mét; hình học hiển thị chuyển WGS84."""
+"""Xuất Leaflet: GEOS xử lý trong CRS mét, GeographicLib đo diện tích WGS84."""
 import json
 import hashlib
 from pathlib import Path
@@ -88,7 +88,7 @@ def export_web(result_path, destination, line_layer=None, house_layer=None, zone
             rows.clear(); binary.clear()
         request = QgsFeatureRequest()
         fields = house_layer.fields().names()
-        if params.get('only_houses', True) and 'phanLoai' in fields:
+        if params.get('only_houses', False) and 'phanLoai' in fields:
             request.setFilterExpression('"phanLoai" IN (\'Nhà\', \'Khối nhà\')')
         for f in house_layer.getFeatures(request):
             g = metric_geometry(f, house_layer)
@@ -100,6 +100,8 @@ def export_web(result_path, destination, line_layer=None, house_layer=None, zone
             if len(rows) >= 10000: flush()
         flush()
         manifest={'crs':info['crs'], 'proj4':metric.toProj(), 'house_count':count,
+                  'buffer_segments_per_quadrant':info.get('buffer_segments_per_quadrant', 8),
+                  'area_ellipsoid':info.get('area_ellipsoid'),
                   'lines':line_rows, 'zones':zone_rows, 'chunks':chunks}
         (source_dir/'manifest.json').write_text(json.dumps(manifest, ensure_ascii=False, separators=(',',':')),encoding='utf-8')
         digest=hashlib.sha256()
@@ -126,7 +128,8 @@ def export_web(result_path, destination, line_layer=None, house_layer=None, zone
         "Chọn nhà để xem đường dây liên quan: FID, điện áp, khoảng cách từ hình học nhà, diện tích giao từng đường.\n"
         "Danh mục / So sánh: nhập khoảng cách A/B rồi bấm Tính. Toàn bộ nhà nguồn được xét, kể cả nhà mới.\n"
         "Lọc vùng và điện áp cập nhật đồng bộ bản đồ, danh mục, thống kê và cả hai phương án.\n"
-        "Kết quả ban đầu từ QGIS; các phương án/lọc mới dùng GEOS-WASM đo trên CRS mét, không đo bằng độ.\n"
+        "Kết quả ban đầu từ QGIS; tính lại dùng GEOS-WASM tạo Buffer trong CRS mét và giữ số phân đoạn của lần chạy.\n"
+        "Với kết quả từ phiên bản 1.2.7 trở lên, GeographicLib đo diện tích trên ellipsoid WGS84 như QGIS.\n"
         "Khoảng cách hỗ trợ 0,001–10.000 m mỗi phía. Phương án rất rộng có thể tính lâu; có nút Hủy.\n"
         "Web Worker cần HTTP/HTTPS. Mở file:// chỉ dùng chế độ xem kết quả ban đầu.\n",encoding="utf-8")
     with (destination/'HuongDan.txt').open('a',encoding='utf-8') as guide:

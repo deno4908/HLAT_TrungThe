@@ -1,14 +1,16 @@
-"""Phân tích hình học 2D độc lập với giao diện; mọi phép đo dùng CRS mét."""
+"""Buffer trong CRS mét; đo diện tích ellipsoid WGS84, độc lập với giao diện."""
 from collections import defaultdict
 from dataclasses import dataclass
 import math
 
 from qgis.core import (
-    Qgis, QgsCoordinateTransform, QgsFeature, QgsFeatureRequest, QgsGeometry,
+    Qgis, QgsCoordinateTransform, QgsDistanceArea, QgsFeature, QgsFeatureRequest, QgsGeometry,
     QgsProcessingException, QgsSpatialIndex, QgsWkbTypes,
 )
 
 EPS = 1e-8
+BUFFER_SEGMENTS = 5
+AREA_ELLIPSOID = "WGS84"
 
 
 def text_value(value):
@@ -38,7 +40,7 @@ class AnalysisResult:
 
 
 def analyze(lines, houses, zones, voltage_field, zone_field, distances,
-            crs, transform_context, feedback, only_houses=True):
+            crs, transform_context, feedback, only_houses=False, buffer_segments=BUFFER_SEGMENTS):
     """Nguồn là QgsFeatureSource; kết quả chỉ gồm dữ liệu và hình học do worker sở hữu."""
     if not crs.isValid() or crs.isGeographic() or crs.mapUnits() != Qgis.DistanceUnit.Meters:
         raise QgsProcessingException("Hệ tọa độ tính toán phải là hệ chiếu có đơn vị mét.")
@@ -47,7 +49,19 @@ def analyze(lines, houses, zones, voltage_field, zone_field, distances,
             raise QgsProcessingException("Không tìm thấy trường: " + field)
     if any(not math.isfinite(d) or d <= 0 for d in distances):
         raise QgsProcessingException("Khoảng cách hành lang phải là số dương hữu hạn.")
+    if isinstance(buffer_segments, bool) or not isinstance(buffer_segments, int) or not 1 <= buffer_segments <= 128:
+        raise QgsProcessingException("Số phân đoạn Buffer phải là số nguyên từ 1 đến 128.")
     logs = []
+    measure = QgsDistanceArea()
+    measure.setSourceCrs(crs, transform_context)
+    if not measure.setEllipsoid(AREA_ELLIPSOID):
+        raise QgsProcessingException("Không thiết lập được ellipsoid WGS84 để đo diện tích.")
+
+    def area(g):
+        value = measure.measureArea(g)
+        if not math.isfinite(value) or value < 0:
+            raise QgsProcessingException("Không đo được diện tích hình học trên ellipsoid WGS84.")
+        return value
 
     def check_cancel():
         if feedback.isCanceled():
@@ -110,7 +124,7 @@ def analyze(lines, houses, zones, voltage_field, zone_field, distances,
         except QgsProcessingException as error:
             raise QgsProcessingException("Đường dây FID %s: %s" % (f.id(), error))
         d = distances[0] if abs(voltage - 35) < EPS else distances[1] if abs(voltage - 22) < EPS else distances[2]
-        b = g.buffer(d, 8)
+        b = g.buffer(d, buffer_segments)
         if b.isNull() or b.isEmpty():
             raise QgsProcessingException("Không tạo được buffer đường FID %s" % f.id())
         feature = QgsFeature()
@@ -163,7 +177,8 @@ def analyze(lines, houses, zones, voltage_field, zone_field, distances,
             raise QgsProcessingException("Lỗi giao nhà FID %s: %s" % (f.id(), cut.lastError()))
         if cut.area() <= EPS:
             continue
-        house_area = g.area()
+        house_area = area(g)
+        cut_area = area(cut)
         names, assigned = [], []
         ident = text_value(f["maNhanDang"]) if "maNhanDang" in fields else ""
         kind = text_value(f["phanLoai"]) if "phanLoai" in fields else ""
@@ -179,18 +194,20 @@ def analyze(lines, houses, zones, voltage_field, zone_field, distances,
             names.append(name)
             assigned.append(piece)
             zone_ids[name].add(f.id())
-            zone_areas[name] += piece.area()
-            pieces.append((piece, [f.id(), ident, name, house_area, piece.area()]))
+            piece_area = area(piece)
+            zone_areas[name] += piece_area
+            pieces.append((piece, [f.id(), ident, name, house_area, piece_area]))
         remainder = cut.difference(QgsGeometry.unaryUnion(assigned)) if assigned else cut
         if remainder.area() > EPS:
             name = "Chưa phân vùng"
             names.append(name)
             orphan_parts.append(remainder)
             zone_ids[name].add(f.id())
-            zone_areas[name] += remainder.area()
-            pieces.append((remainder, [f.id(), ident, name, house_area, remainder.area()]))
-        house_rows.append((g, [f.id(), ident, kind, title, house_area, cut.area(),
-                                100 * cut.area() / house_area, "; ".join(names)]))
+            remainder_area = area(remainder)
+            zone_areas[name] += remainder_area
+            pieces.append((remainder, [f.id(), ident, name, house_area, remainder_area]))
+        house_rows.append((g, [f.id(), ident, kind, title, house_area, cut_area,
+                                100 * cut_area / house_area, "; ".join(names)]))
         if visited % 100 == 0:
             feedback.setProgress(20 + 65 * visited / max(1, houses.featureCount()))
     zone_rows = [(g, [name, len(zone_ids[name]), zone_areas[name], zone_areas[name] / 10000])
@@ -209,6 +226,7 @@ def analyze(lines, houses, zones, voltage_field, zone_field, distances,
         "skipped_lines": sum(1 for row in logs if row[0] == "duong_day" and row[2].startswith("Bỏ")),
         "input_houses": houses.featureCount(), "scanned_houses": visited,
         "violation_houses": len(house_rows), "violation_area_m2": total_area,
-        "corridor_area_m2": corridor.area(), "zone_count": len(regions),
+        "corridor_area_m2": area(corridor), "zone_count": len(regions),
         "unassigned_houses": len(zone_ids["Chưa phân vùng"]),
+        "buffer_segments_per_quadrant": buffer_segments, "area_ellipsoid": AREA_ELLIPSOID,
     })

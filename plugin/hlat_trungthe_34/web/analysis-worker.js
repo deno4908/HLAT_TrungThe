@@ -1,14 +1,26 @@
-/* GEOS 3.13 trong Web Worker; tất cả phép đo ở CRS mét của lần chạy QGIS. */
+/* GEOS xử lý trong CRS mét; GeographicLib đo diện tích ellipsoid như QGIS. */
 import initGeos from './vendor/geos.js';
 import {geojsonToGeosGeom, geosGeomToGeojson} from './vendor/geos-helpers.js';
 import './vendor/proj4.js';
+import './vendor/geographiclib-geodesic.js';
 
-let G, manifest, chunks, lines, zones, projection, reader, scalar, sourceIndex, sourceGrid;
+let G, manifest, chunks, lines, zones, projection, reader, scalar, sourceIndex, sourceGrid, bufferSegments;
 const cache = new Map(), EPS=1e-8;
 const progress=(text)=>postMessage({type:'progress',text});
 const destroy=p=>{if(p)G.GEOSGeom_destroy(p);};
 const must=p=>{if(!p)throw new Error('GEOS không tạo được hình học.');return p;};
-function area(p){if(G.GEOSArea(p,scalar)!==1)throw new Error('Không đo được diện tích.');return G.Module.getValue(scalar,'double');}
+function area(p){
+  // Kết quả cũ không có area_ellipsoid tiếp tục dùng phép đo phẳng ban đầu.
+  if(!manifest?.area_ellipsoid){if(G.GEOSArea(p,scalar)!==1)throw new Error('Không đo được diện tích.');return G.Module.getValue(scalar,'double');}
+  const ringArea=ring=>{if(ring.length<3)return 0;const polygon=globalThis.geodesic.Geodesic.WGS84.Polygon(false);
+    for(const coordinate of ring){const [lon,lat]=projection.forward(coordinate);polygon.AddPoint(lat,lon);}
+    return Math.abs(polygon.Compute(false,true).area);};
+  const polygonArea=rings=>rings.length?Math.max(0,ringArea(rings[0])-rings.slice(1).reduce((sum,ring)=>sum+ringArea(ring),0)):0;
+  const geometryArea=g=>g.type==='Polygon'?polygonArea(g.coordinates):g.type==='MultiPolygon'?g.coordinates.reduce((sum,rings)=>sum+polygonArea(rings),0):g.type==='GeometryCollection'?g.geometries.reduce((sum,part)=>sum+geometryArea(part),0):0;
+  const value=geometryArea(geosGeomToGeojson(p,G));
+  if(!Number.isFinite(value))throw new Error('Không đo được diện tích trên ellipsoid WGS84.');
+  return value;
+}
 function bounds(p){const a=[];for(const f of ['GEOSGeom_getXMin','GEOSGeom_getYMin','GEOSGeom_getXMax','GEOSGeom_getYMax']){G[f](p,scalar);a.push(G.Module.getValue(scalar,'double'));}return a;}
 const overlaps=(a,b)=>a[0]<=b[2]&&a[2]>=b[0]&&a[1]<=b[3]&&a[3]>=b[1];
 function union(pointers){const collection=geojsonToGeosGeom({type:'GeometryCollection',geometries:[]},G);destroy(collection);
@@ -46,6 +58,9 @@ const width=(line,ds)=>ds[Math.abs(line.voltage-35)<EPS?0:Math.abs(line.voltage-
 const activeLines=args=>lines.filter(l=>!args.voltage||String(l.voltage)===String(args.voltage));
 async function init(url){G=await initGeos();reader=G.GEOSWKBReader_create();scalar=G.Module._malloc(8);
   manifest=await (await fetch(url)).json();projection=globalThis.proj4(manifest.proj4,'EPSG:4326');
+  bufferSegments=manifest.buffer_segments_per_quadrant??8;
+  if(!Number.isInteger(bufferSegments)||bufferSegments<1||bufferSegments>128)throw new Error('Số phân đoạn Buffer phải từ 1 đến 128.');
+  if(manifest.area_ellipsoid&&manifest.area_ellipsoid!=='WGS84')throw new Error('Ellipsoid đo diện tích không được hỗ trợ.');
   lines=manifest.lines.map(l=>({...l,g:valid(must(geojsonToGeosGeom(l.geometry,G)))}));
   const names=[...new Set(manifest.zones.map(z=>z.name))];
   zones=names.map(name=>{const parts=manifest.zones.filter(z=>z.name===name).map(z=>valid(must(geojsonToGeosGeom(z.geometry,G))));const g=union(parts);parts.forEach(destroy);return {name,g,prepared:G.GEOSPrepare(g)};});
@@ -62,7 +77,7 @@ function analyze(args){validate(args);const key=JSON.stringify(args);if(cache.ha
   let corridor=0,prepared=0,mask=0;
   try{
     progress('Tạo và hợp nhất hành lang theo cấp điện áp…');
-    for(const l of selected){const g=must(G.GEOSBuffer(l.g,width(l,args.distances),8));buffers.push({g,bb:bounds(g),line:l});}
+    for(const l of selected){const g=must(G.GEOSBuffer(l.g,width(l,args.distances),bufferSegments));buffers.push({g,bb:bounds(g),line:l});}
     corridor=union(buffers.map(b=>b.g));
     if(args.zone){const clipped=must(G.GEOSIntersection(corridor,scope[0].g));destroy(corridor);corridor=clipped;}
     if(args.mask){mask=aoiGeometry(args.mask);const clipped=must(G.GEOSIntersection(corridor,mask));destroy(corridor);corridor=clipped;}
@@ -93,7 +108,7 @@ function analyze(args){validate(args);const key=JSON.stringify(args);if(cache.ha
 function related(args,fid){validate(args);const source=sourceIndex.get(fid),row=source?.row;if(!row)throw new Error('Không tìm được nhà nguồn FID '+fid);
   const h=houseGeom(row,source.bytes),list=[],bb=row.slice(4,8),scope=args.zone?zones.find(z=>z.name===args.zone):null,mask=args.mask?aoiGeometry(args.mask):0;
   try{for(const l of activeLines(args)){const d=width(l,args.distances),lb=bounds(l.g);if(!overlaps(bb,[lb[0]-d,lb[1]-d,lb[2]+d,lb[3]+d]))continue;
-    const b=must(G.GEOSBuffer(l.g,d,8));let cut=0,clipped=0;
+    const b=must(G.GEOSBuffer(l.g,d,bufferSegments));let cut=0,clipped=0;
     try{cut=must(G.GEOSIntersection(h,b));for(const region of [scope?.g,mask])if(region){const next=must(G.GEOSIntersection(clipped||cut,region));destroy(clipped);clipped=next;}const a=area(clipped||cut);if(a<=EPS)continue;
       if(G.GEOSDistance(h,l.g,scalar)!==1)throw new Error('Không đo được khoảng cách nhà–đường dây.');
       list.push({id:l.id,voltage:l.voltage,name:l.name,distance:G.Module.getValue(scalar,'double'),width:d,area:a,geometry:webGeometry(l.g)});
